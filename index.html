@@ -1,34 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <!--
-      Olá! Revisei seu código e ele já está perfeitamente configurado para funcionar online
-      diretamente do GitHub (usando o GitHub Pages).
-
-      **Por que este código já funciona:**
-      1.  **Arquivo Único:** Você combinou tudo em um único arquivo `Index.html`, o que é ideal
-          para o GitHub Pages, que hospeda sites estáticos.
-      2.  **CDNs (Redes de Distribuição de Conteúdo):** Você está carregando o React, ReactDOM,
-          Tailwind, Supabase e Babel de CDNs públicas. Isso significa que você não precisa
-          instalar nada ou "compilar" (build) seu código. O navegador do usuário faz todo o trabalho.
-      3.  **Babel Standalone:** O script `babel.min.js` transforma seu código JSX (React)
-          em JavaScript normal diretamente no navegador no momento em que a página é carregada.
-
-      **Como publicar no GitHub Pages (passo a passo):**
-      1.  **Crie um repositório no GitHub:** Pode ser um repositório novo (ex: "banco-de-horas").
-      2.  **Envie este arquivo:** Faça o upload deste arquivo (`Index.html`) para o seu repositório.
-          Certifique-se de que o nome do arquivo seja `index.html` (em minúsculas).
-      3.  **Ative o GitHub Pages:**
-          a. No seu repositório no GitHub, vá para "Settings" (Configurações).
-          b. No menu à esquerda, clique em "Pages".
-          c. Em "Source" (Fonte), selecione a branch onde você enviou o arquivo (geralmente `main`).
-          d. Deixe a pasta como `/ (root)`.
-          e. Clique em "Save" (Salvar).
-      4.  **Aguarde e Acesse:** Pode levar alguns minutos. O GitHub mostrará o link do seu
-          site no topo da seção "Pages" (algo como: `https://SEU-USUARIO.github.io/SEU-REPOSITORIO/`).
-
-      Nenhuma correção no código foi necessária! Ele está pronto para ir.
-    -->
+    <!-- ... comentários ... -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Banco de Horas Neon</title>
@@ -72,6 +45,16 @@
         height: 50px;
         animation: spin 1s linear infinite;
         box-shadow: 0 0 10px #06b6d4;
+      }
+      /* Estilos para o seletor de data */
+      input[type="date"] {
+        color-scheme: dark;
+      }
+      /* Inverte o ícone do calendário para branco */
+      input[type="date"]::-webkit-calendar-picker-indicator {
+        filter: invert(1) brightness(0.7) sepia(1) hue-rotate(150deg) saturate(5);
+        cursor: pointer;
+        padding-left: 5px;
       }
     </style>
 </head>
@@ -389,6 +372,7 @@
         const [days, setDays] = useState([]);
         const [loading, setLoading] = useState(true);
         const [notification, setNotification] = useState({ message: '', isVisible: false });
+        const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]); // NOVO ESTADO
         const prevTotalBalanceMinutesRef = useRef(0);
 
         const getSupabaseErrorMessage = (error, prefix) => {
@@ -463,11 +447,16 @@
           }, [totalBalanceMinutes, currentDaysOff, loading]);
 
         const handleAddDay = async () => {
-          const newDate = new Date().toISOString().split('T')[0];
+          const newDate = selectedDate; // MODIFICADO
+
+          if (!newDate) { // NOVA VALIDAÇÃO
+              setNotification({ message: 'Por favor, selecione uma data.', isVisible: true });
+              return;
+          }
           
           const { data: existingEntry, error: checkError } = await supabaseClient.from('time_entries').select('id').eq('date', newDate).single();
           if (existingEntry) {
-              setNotification({ message: 'Um registro para a data de hoje já existe.', isVisible: true });
+              setNotification({ message: 'Um registro para esta data já existe.', isVisible: true }); // MODIFICADO
               return;
           }
           if (checkError && checkError.code !== 'PGRST116') {
@@ -526,15 +515,25 @@
               <Header />
               <Summary totalBalanceMinutes={totalBalanceMinutes} daysOff={currentDaysOff} />
               
-              <div className="flex justify-center items-center gap-4 my-6">
-                <button 
-                  onClick={handleAddDay}
-                  className="bg-purple-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-purple-500 transition-all duration-300 transform hover:scale-105 shadow-[0_0_10px_#a855f7,0_0_20px_#a855f7]"
-                >
-                  Adicionar Novo Dia
-                </button>
+              {/* BLOCO MODIFICADO */}
+              <div className="flex flex-col md:flex-row justify-center items-center gap-4 my-6">
+                <div className="flex items-center gap-2 bg-gray-900/50 border border-cyan-800 rounded-lg p-2 neon-shadow-cyan">
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="bg-transparent text-cyan-300 rounded-md px-2 py-1.5 focus:ring-2 focus:ring-cyan-400 focus:border-cyan-400 outline-none transition duration-300"
+                  />
+                  <button 
+                    onClick={handleAddDay}
+                    className="bg-purple-600 text-white font-bold py-2 px-4 rounded-md hover:bg-purple-500 transition-all duration-300 transform hover:scale-105 shadow-[0_0_8px_#a855f7]"
+                  >
+                    Adicionar Dia
+                  </button>
+                </div>
                 <ReportGenerator days={days} />
               </div>
+              {/* FIM DO BLOCO MODIFICADO */}
 
               <div>
                 {loading ? (
@@ -573,3 +572,4 @@
     </script>
 </body>
 </html>
+

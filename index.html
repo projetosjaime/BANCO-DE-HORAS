@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <!--
+      Olá! Revisei seu código e ele já está perfeitamente configurado para funcionar online
+      diretamente do GitHub (usando o GitHub Pages).
+
+      **Por que este código já funciona:**
+      1.  **Arquivo Único:** Você combinou tudo em um único arquivo `Index.html`, o que é ideal
+          para o GitHub Pages, que hospeda sites estáticos.
+      2.  **CDNs (Redes de Distribuição de Conteúdo):** Você está carregando o React, ReactDOM,
+          Tailwind, Supabase e Babel de CDNs públicas. Isso significa que você não precisa
+          instalar nada ou "compilar" (build) seu código. O navegador do usuário faz todo o trabalho.
+      3.  **Babel Standalone:** O script `babel.min.js` transforma seu código JSX (React)
+          em JavaScript normal diretamente no navegador no momento em que a página é carregada.
+
+      **Como publicar no GitHub Pages (passo a passo):**
+      1.  **Crie um repositório no GitHub:** Pode ser um repositório novo (ex: "banco-de-horas").
+      2.  **Envie este arquivo:** Faça o upload deste arquivo (`Index.html`) para o seu repositório.
+          Certifique-se de que o nome do arquivo seja `index.html` (em minúsculas).
+      3.  **Ative o GitHub Pages:**
+          a. No seu repositório no GitHub, vá para "Settings" (Configurações).
+          b. No menu à esquerda, clique em "Pages".
+          c. Em "Source" (Fonte), selecione a branch onde você enviou o arquivo (geralmente `main`).
+          d. Deixe a pasta como `/ (root)`.
+          e. Clique em "Save" (Salvar).
+      4.  **Aguarde e Acesse:** Pode levar alguns minutos. O GitHub mostrará o link do seu
+          site no topo da seção "Pages" (algo como: `https://SEU-USUARIO.github.io/SEU-REPOSITORIO/`).
+
+      Nenhuma correção no código foi necessária! Ele está pronto para ir.
+    -->
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Banco de Horas Neon</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React, ReactDOM, and Supabase CDNs -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Babel for in-browser JSX transpilation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+      body {
+        background-color: #0d0f18;
+      }
+      .neon-text-cyan {
+        text-shadow: 0 0 5px #06b6d4, 0 0 10px #06b6d4, 0 0 20px #06b6d4, 0 0 40px #06b6d4;
+      }
+      .neon-shadow-cyan {
+        box-shadow: 0 0 5px #06b6d4, 0 0 10px #06b6d4, inset 0 0 5px #06b6d4;
+      }
+      .card-3d {
+        transform: perspective(1000px) rotateX(-2deg) rotateY(4deg);
+        transition: transform 0.5s ease;
+      }
+      .card-3d:hover {
+        transform: perspective(1000px) rotateX(0deg) rotateY(0deg) scale(1.02);
+      }
+      @keyframes spin {
+        from {
+          transform: rotate(0deg);
+        }
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .loader {
+        border: 4px solid rgba(6, 182, 212, 0.2);
+        border-left-color: #06b6d4;
+        border-radius: 50%;
+        width: 50px;
+        height: 50px;
+        animation: spin 1s linear infinite;
+        box-shadow: 0 0 10px #06b6d4;
+      }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+      // All React components and logic are now in this script tag.
+      // Babel will transpile it on the fly.
+
+      // --- From lib/supabaseClient.ts ---
+      const { createClient } = supabase;
+      const supabaseUrl = 'https://diimqxlmrvcbjkutjapc.supabase.co'; 
+      const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRpaW1xeGxtcnZjYmprdXRqYXBjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjExNjY1MjcsImV4cCI6MjA3Njc0MjUyN30.Q9O5Hg2m0c9MjuCRH8Pd5YsLFLWsMiAJjHrOdJl9Ruo';
+      const supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
+
+      // --- From utils/time.ts ---
+      const DAILY_TARGET_MINUTES = 8 * 60; // 8 hours
+
+      const parseTimeToMinutes = (time) => {
+        if (!time || !time.includes(':')) return null;
+        const [hours, minutes] = time.split(':').map(Number);
+        if (isNaN(hours) || isNaN(minutes)) return null;
+        return hours * 60 + minutes;
+      };
+
+      const formatMinutesToHHMM = (totalMinutes) => {
+        const sign = totalMinutes < 0 ? '-' : '+';
+        const absMinutes = Math.abs(totalMinutes);
+        const hours = Math.floor(absMinutes / 60);
+        const minutes = absMinutes % 60;
+        return `${sign}${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+      };
+
+      const calculateDailyBalance = (entry) => {
+        const clockIn = parseTimeToMinutes(entry.clockIn);
+        const breakStart = parseTimeToMinutes(entry.breakStart);
+        const breakEnd = parseTimeToMinutes(entry.breakEnd);
+        const clockOut = parseTimeToMinutes(entry.clockOut);
+
+        if (clockIn === null || clockOut === null) return 0;
+        
+        let workedMinutes = clockOut - clockIn;
+
+        if (breakStart !== null && breakEnd !== null && breakEnd > breakStart) {
+          workedMinutes -= (breakEnd - breakStart);
+        }
+
+        return workedMinutes - DAILY_TARGET_MINUTES;
+      };
+
+      // --- From components/Header.tsx ---
+      const Header = () => {
+        return (
+          <header className="text-center my-8">
+            <h1 className="text-5xl font-bold text-cyan-300 neon-text-cyan tracking-widest">
+              BANCO DE HORAS NEON
+            </h1>
+            <p className="text-cyan-500 mt-2">Controle seu tempo com estilo</p>
+          </header>
+        );
+      };
+
+      // --- From components/TimeInput.tsx ---
+      const TimeInput = ({ label, value, onChange, isEditing }) => {
+        return (
+          <div className="flex flex-col">
+            <label className="text-sm font-medium text-cyan-400 mb-1">{label}</label>
+            {isEditing ? (
+              <input
+                type="time"
+                value={value}
+                onChange={onChange}
+                className="bg-gray-900/50 border border-cyan-700 text-cyan-300 rounded-md px-3 py-2 focus:ring-2 focus:ring-cyan-400 focus:border-cyan-400 outline-none transition duration-300"
+              />
+            ) : (
+              <div className="bg-gray-900/50 border border-transparent text-cyan-300 rounded-md px-3 py-2 h-[42px] flex items-center">
+                {value || '--:--'}
+              </div>
+            )}
+          </div>
+        );
+      };
+      
+      // --- From components/Notification.tsx ---
+      const Notification = ({ message, isVisible, onClose }) => {
+        React.useEffect(() => {
+          if (isVisible) {
+            const timer = setTimeout(() => {
+              onClose();
+            }, 5000);
+            return () => clearTimeout(timer);
+          }
+        }, [isVisible, onClose]);
+
+        return (
+          <div
+            className={`fixed bottom-5 right-5 bg-gray-900 border-2 border-cyan-500 text-white p-4 rounded-lg neon-shadow-cyan transform transition-all duration-500 ease-in-out ${
+              isVisible ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'
+            }`}
+          >
+            <div className="flex items-center">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-cyan-400 mr-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>{message}</span>
+            </div>
+          </div>
+        );
+      };
+
+      // --- From components/Summary.tsx ---
+      const Summary = ({ totalBalanceMinutes, daysOff }) => {
+        const displayBalanceMinutes = totalBalanceMinutes - (daysOff * 8 * 60);
+
+        return (
+          <div className="bg-gray-900/50 border border-cyan-800 rounded-xl p-6 my-8 backdrop-blur-sm neon-shadow-cyan">
+            <h2 className="text-2xl font-bold text-cyan-300 mb-4 text-center neon-text-cyan">Resumo Geral</h2>
+            <div className="flex justify-around items-center text-center">
+              <div>
+                <p className="text-cyan-400 text-sm">Banco Total</p>
+                <p className={`text-3xl font-bold ${displayBalanceMinutes >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                  {formatMinutesToHHMM(displayBalanceMinutes)}
+                </p>
+              </div>
+              <div className="w-px h-16 bg-cyan-700"></div>
+              <div>
+                <p className="text-cyan-400 text-sm">Folgas Acumuladas</p>
+                <p className="text-3xl font-bold text-purple-400">{daysOff}</p>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      // --- From components/DayCard.tsx ---
+      const DayCard = ({ entry, onUpdate, onDelete }) => {
+        const isNewEntry = !entry.clockIn && !entry.breakStart && !entry.breakEnd && !entry.clockOut;
+        const [isEditing, setIsEditing] = React.useState(isNewEntry);
+        const [currentEntry, setCurrentEntry] = React.useState(entry);
+
+        const dailyBalanceMinutes = React.useMemo(() => calculateDailyBalance(currentEntry), [currentEntry]);
+        const formattedBalance = formatMinutesToHHMM(dailyBalanceMinutes);
+
+        const handleInputChange = (e, field) => {
+          setCurrentEntry({ ...currentEntry, [field]: e.target.value });
+        };
+        
+        const handleSave = () => {
+          onUpdate(currentEntry);
+          setIsEditing(false);
+        };
+        
+        const handleCancel = () => {
+          if (isNewEntry) {
+            onDelete(entry.id);
+          } else {
+            setCurrentEntry(entry);
+            setIsEditing(false);
+          }
+        };
+
+        const formattedDate = React.useMemo(() => {
+          const date = new Date(entry.date);
+          const userTimezoneOffset = date.getTimezoneOffset() * 60000;
+          const adjustedDate = new Date(date.getTime() + userTimezoneOffset);
+          return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(adjustedDate);
+        }, [entry.date]);
+
+        return (
+          <div className="bg-gray-900/50 border border-cyan-800 rounded-xl p-6 my-4 backdrop-blur-sm card-3d">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-xl font-bold text-cyan-300 capitalize">{formattedDate}</h3>
+              <div className="flex items-center bg-gray-800/60 border border-cyan-900 rounded-full px-4 py-1">
+                <span className="text-sm text-cyan-400 mr-2">Saldo do Dia:</span>
+                <span className={`font-bold text-lg ${dailyBalanceMinutes >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                  {formattedBalance}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <TimeInput label="Entrada" value={currentEntry.clockIn} onChange={(e) => handleInputChange(e, 'clockIn')} isEditing={isEditing} />
+              <TimeInput label="Início Intervalo" value={currentEntry.breakStart} onChange={(e) => handleInputChange(e, 'breakStart')} isEditing={isEditing} />
+              <TimeInput label="Fim Intervalo" value={currentEntry.breakEnd} onChange={(e) => handleInputChange(e, 'breakEnd')} isEditing={isEditing} />
+              <TimeInput label="Saída" value={currentEntry.clockOut} onChange={(e) => handleInputChange(e, 'clockOut')} isEditing={isEditing} />
+            </div>
+            
+            <div className="flex justify-end items-center mt-6 gap-3">
+              {!isEditing && (
+                  <button onClick={() => onDelete(entry.id)} className="text-red-500 hover:text-red-400 transition-colors text-sm">
+                      Excluir Dia
+                  </button>
+              )}
+              {isEditing ? (
+                <>
+                  <button onClick={handleCancel} className="bg-gray-700 text-white px-4 py-2 rounded-md hover:bg-gray-600 transition-colors">
+                    Cancelar
+                  </button>
+                  <button onClick={handleSave} className="bg-cyan-600 text-white px-4 py-2 rounded-md hover:bg-cyan-500 transition-colors neon-shadow-cyan">
+                    Salvar
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => setIsEditing(true)} className="bg-cyan-800 text-cyan-200 px-4 py-2 rounded-md hover:bg-cyan-700 transition-colors">
+                  Editar
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      };
+
+      // --- From components/Loader.tsx ---
+      const Loader = () => {
+        return (
+          <div className="flex justify-center items-center py-10">
+            <div className="loader"></div>
+          </div>
+        );
+      };
+
+      // --- From components/ReportGenerator.tsx ---
+      const ReportGenerator = ({ days }) => {
+        const [isOpen, setIsOpen] = React.useState(false);
+        const isDisabled = days.length === 0;
+
+        const downloadFile = (content, filename, mimeType) => {
+          const blob = new Blob([content], { type: mimeType });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          setIsOpen(false);
+        };
+
+        const generateCSV = () => {
+          const header = "Data,Entrada,Início Intervalo,Fim Intervalo,Saída,Saldo do Dia\n";
+          const rows = days.map(day => {
+            const date = new Date(day.date).toLocaleDateString('pt-BR');
+            const balance = formatMinutesToHHMM(calculateDailyBalance(day));
+            return `"${date}","${day.clockIn || ''}","${day.breakStart || ''}","${day.breakEnd || ''}","${day.clockOut || ''}","${balance}"`;
+          }).join('\n');
+          
+          downloadFile(header + rows, `relatorio-banco-de-horas.csv`, 'text/csv;charset=utf-8;');
+        };
+
+        const generateJSON = () => {
+          const content = JSON.stringify(days.map(day => ({...day, date: new Date(day.date).toLocaleDateString('pt-BR')})), null, 2);
+          downloadFile(content, 'relatorio-banco-de-horas.json', 'application/json');
+        };
+
+        const generateTXT = () => {
+          let content = "Relatório de Banco de Horas\n============================\n\n";
+          days.forEach(day => {
+            const date = new Date(day.date).toLocaleDateString('pt-BR', { year: 'numeric', month: 'long', day: 'numeric' });
+            const balance = formatMinutesToHHMM(calculateDailyBalance(day));
+            content += `Data: ${date}\n`;
+            content += `Entrada: ${day.clockIn || '--:--'}\n`;
+            content += `Intervalo: ${day.breakStart || '--:--'} - ${day.breakEnd || '--:--'}\n`;
+            content += `Saída: ${day.clockOut || '--:--'}\n`;
+            content += `Saldo: ${balance}\n`;
+            content += "----------------------------\n";
+          });
+          downloadFile(content, 'relatorio-banco-de-horas.txt', 'text/plain;charset=utf-8;');
+        };
+        
+        return (
+          <div className="relative inline-block text-left">
+            <div>
+              <button
+                type="button"
+                onClick={() => setIsOpen(!isOpen)}
+                disabled={isDisabled}
+                className="bg-green-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-500 transition-all duration-300 transform hover:scale-105 shadow-[0_0_10px_#16a34a,0_0_20px_#16a34a] disabled:bg-gray-600 disabled:shadow-none disabled:cursor-not-allowed disabled:scale-100"
+                aria-haspopup="true"
+                aria-expanded={isOpen}
+              >
+                Gerar Relatório
+              </button>
+            </div>
+
+            {isOpen && (
+              <div
+                className="origin-top-right absolute right-0 mt-2 w-56 rounded-md shadow-lg bg-gray-900/80 ring-1 ring-cyan-700 ring-opacity-5 focus:outline-none backdrop-blur-sm z-10"
+                role="menu"
+                aria-orientation="vertical"
+                aria-labelledby="menu-button"
+              >
+                <div className="py-1" role="none">
+                  <a href="#" onClick={(e) => { e.preventDefault(); generateCSV(); }} className="text-cyan-300 block px-4 py-2 text-sm hover:bg-cyan-900/50" role="menuitem">
+                    Exportar para CSV
+                  </a>
+                  <a href="#" onClick={(e) => { e.preventDefault(); generateJSON(); }} className="text-cyan-300 block px-4 py-2 text-sm hover:bg-cyan-900/50" role="menuitem">
+                    Exportar para JSON
+                  </a>
+                  <a href="#" onClick={(e) => { e.preventDefault(); generateTXT(); }} className="text-cyan-300 block px-4 py-2 text-sm hover:bg-cyan-900/50" role="menuitem">
+                    Exportar para TXT
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      // --- From App.tsx ---
+      const App = () => {
+        const { useState, useEffect, useMemo, useCallback, useRef } = React;
+
+        const [days, setDays] = useState([]);
+        const [loading, setLoading] = useState(true);
+        const [notification, setNotification] = useState({ message: '', isVisible: false });
+        const prevTotalBalanceMinutesRef = useRef(0);
+
+        const getSupabaseErrorMessage = (error, prefix) => {
+          console.error("Erro do Supabase:", error);
+          let detail = 'Ocorreu um erro inesperado. Abra o console do desenvolvedor (F12) para mais detalhes.';
+          if (!error) return `${prefix}: ${detail}`;
+          if (typeof error.message === 'string' && error.message) {
+            detail = error.message;
+            if (error.details) detail += ` Detalhes: ${error.details}`;
+            if (error.hint) detail += ` Dica: ${error.hint}`;
+            return `${prefix}: ${detail}`;
+          }
+          return `${prefix}: ${String(error)}`;
+        };
+
+        const mapFromSupabase = (data) => {
+          if (!data) return [];
+          return data.map(item => ({
+            id: item.id,
+            date: item.date,
+            clockIn: item.clock_in || '',
+            breakStart: item.break_start || '',
+            breakEnd: item.break_end || '',
+            clockOut: item.clock_out || '',
+          }));
+        };
+
+        const mapToSupabase = (entry) => ({
+          date: entry.date,
+          clock_in: entry.clockIn || null,
+          break_start: entry.breakStart || null,
+          break_end: entry.breakEnd || null,
+          clock_out: entry.clockOut || null,
+        });
+
+        useEffect(() => {
+          const fetchDays = async () => {
+            setLoading(true);
+            const { data, error } = await supabaseClient
+              .from('time_entries')
+              .select('*')
+              .order('date', { ascending: false });
+
+            if (error) {
+              const errorMessage = getSupabaseErrorMessage(error, 'Erro ao carregar dados');
+              setNotification({ message: errorMessage, isVisible: true });
+            } else {
+              const mappedData = mapFromSupabase(data);
+              const initialTotalMinutes = mappedData.reduce((acc, day) => acc + calculateDailyBalance(day), 0);
+              prevTotalBalanceMinutesRef.current = initialTotalMinutes;
+              setDays(mappedData);
+            }
+            setLoading(false);
+          };
+
+          fetchDays();
+        }, []);
+
+        const { totalBalanceMinutes, currentDaysOff } = useMemo(() => {
+          const totalMinutes = days.reduce((acc, day) => acc + calculateDailyBalance(day), 0);
+          const daysOff = Math.floor(totalMinutes / 480);
+          return { totalBalanceMinutes: totalMinutes, currentDaysOff: daysOff > 0 ? daysOff : 0 };
+        }, [days]);
+
+        useEffect(() => {
+            if (loading) return;
+            const prevDaysOff = Math.floor(prevTotalBalanceMinutesRef.current / 480);
+            if (currentDaysOff > prevDaysOff) {
+              setNotification({ message: `Parabéns! Você acumulou ${currentDaysOff} folga(s)!`, isVisible: true });
+            }
+            prevTotalBalanceMinutesRef.current = totalBalanceMinutes;
+          }, [totalBalanceMinutes, currentDaysOff, loading]);
+
+        const handleAddDay = async () => {
+          const newDate = new Date().toISOString().split('T')[0];
+          
+          const { data: existingEntry, error: checkError } = await supabaseClient.from('time_entries').select('id').eq('date', newDate).single();
+          if (existingEntry) {
+              setNotification({ message: 'Um registro para a data de hoje já existe.', isVisible: true });
+              return;
+          }
+          if (checkError && checkError.code !== 'PGRST116') {
+              const errorMessage = getSupabaseErrorMessage(checkError, 'Erro ao verificar registro');
+              setNotification({ message: errorMessage, isVisible: true });
+              return;
+          }
+
+          const { data, error } = await supabaseClient
+            .from('time_entries')
+            .insert({ date: newDate })
+            .select()
+            .single();
+
+          if (error) {
+              const errorMessage = getSupabaseErrorMessage(error, 'Erro ao salvar');
+              setNotification({ message: errorMessage, isVisible: true });
+          } else {
+            setDays(prevDays => [mapFromSupabase([data])[0], ...prevDays]);
+          }
+        };
+
+        const handleUpdateDay = useCallback(async (updatedEntry) => {
+          const { error } = await supabaseClient
+              .from('time_entries')
+              .update(mapToSupabase(updatedEntry))
+              .eq('id', updatedEntry.id);
+          
+          if (error) {
+              const errorMessage = getSupabaseErrorMessage(error, 'Erro ao atualizar');
+              setNotification({ message: errorMessage, isVisible: true });
+          } else {
+              setDays(prevDays =>
+                  prevDays.map(day => (day.id === updatedEntry.id ? updatedEntry : day))
+              );
+          }
+        }, []);
+
+        const handleDeleteDay = useCallback(async (id) => {
+          const { error } = await supabaseClient
+              .from('time_entries')
+              .delete()
+              .eq('id', id);
+
+          if (error) {
+              const errorMessage = getSupabaseErrorMessage(error, 'Erro ao excluir');
+              setNotification({ message: errorMessage, isVisible: true });
+          } else {
+              setDays(prevDays => prevDays.filter(day => day.id !== id));
+          }
+        }, []);
+        
+        return (
+          <div className="min-h-screen bg-gray-900 text-white font-mono p-4 bg-gradient-to-br from-[#0d0f18] to-[#121a2a]">
+            <div className="container mx-auto max-w-4xl">
+              <Header />
+              <Summary totalBalanceMinutes={totalBalanceMinutes} daysOff={currentDaysOff} />
+              
+              <div className="flex justify-center items-center gap-4 my-6">
+                <button 
+                  onClick={handleAddDay}
+                  className="bg-purple-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-purple-500 transition-all duration-300 transform hover:scale-105 shadow-[0_0_10px_#a855f7,0_0_20px_#a855f7]"
+                >
+                  Adicionar Novo Dia
+                </button>
+                <ReportGenerator days={days} />
+              </div>
+
+              <div>
+                {loading ? (
+                  <Loader />
+                ) : days.length === 0 ? (
+                  <p className="text-center text-cyan-500 mt-10">Nenhum registro encontrado. Adicione um novo dia para começar!</p>
+                ) : (
+                  days.map(day => (
+                    <DayCard key={day.id} entry={day} onUpdate={handleUpdateDay} onDelete={handleDeleteDay} />
+                  ))
+                )}
+              </div>
+              
+              <Notification 
+                message={notification.message} 
+                isVisible={notification.isVisible} 
+                onClose={() => setNotification({ ...notification, isVisible: false })} 
+              />
+            </div>
+          </div>
+        );
+      };
+
+      // --- From index.tsx (Initialization) ---
+      const rootElement = document.getElementById('root');
+      if (!rootElement) {
+        throw new Error("Elemento 'root' não encontrado para montar a aplicação.");
+      }
+
+      const root = ReactDOM.createRoot(rootElement);
+      root.render(
+        <React.StrictMode>
+          <App />
+        </React.StrictMode>
+      );
+    </script>
+</body>
+</html>
